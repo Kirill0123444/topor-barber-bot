@@ -24,7 +24,7 @@ SERVICES = {
     "boroda": {"name": "Борода", "price": 800},
     "strizhka_boroda": {"name": "Стрижка + Борода", "price": 2000},
     "britye": {"name": "Бритьё", "price": 700},
-    "det-skaya": {"name": "Детская стрижка", "price": 1000},
+    "det_skaya": {"name": "Детская стрижка", "price": 1000},
 }
 
 WORK_START = 10
@@ -66,7 +66,8 @@ def save_booking(user_id, username, master, service, date, time, name, phone):
     conn.close()
 
 bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher()
+storage = MemoryStorage()
+dp = Dispatcher(storage=storage)
 
 class BookingStates(StatesGroup):
     choosing_master = State()
@@ -132,20 +133,20 @@ def time_keyboard(master, date_str):
     if row:
         buttons.append(row)
     if not buttons:
-        buttons.append([InlineKeyboardButton(text="Нет свободных мест", callback_data="no_slots")])
+        buttons.append([InlineKeyboardButton(text="Нет свободных мест 😔", callback_data="no_slots")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 def confirm_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Подтвердить", callback_data="confirm_yes")],
-        [InlineKeyboardButton(text="Отменить", callback_data="confirm_no")]
+        [InlineKeyboardButton(text=" Подтвердить", callback_data="confirm_yes")],
+        [InlineKeyboardButton(text="❌ Отменить", callback_data="confirm_no")]
     ])
 
 def main_keyboard():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="Записаться")],
-            [KeyboardButton(text="Информация")]
+            [KeyboardButton(text=" Записаться")],
+            [KeyboardButton(text="ℹ Информация")]
         ],
         resize_keyboard=True
     )
@@ -154,7 +155,7 @@ def main_keyboard():
 async def cmd_start(message: types.Message, state: FSMContext):
     await state.clear()
     await message.answer(
-        "Барбершоп «Топор\"\n\n"
+        "💈 Барбершоп «Топор»\n\n"
         "Запишись к лучшему мастеру за пару кликов!",
         reply_markup=main_keyboard()
     )
@@ -172,33 +173,33 @@ async def cmd_today(message: types.Message):
     if not bookings:
         await message.answer("На сегодня записей нет.")
         return
-    text = f"Записи на сегодня ({datetime.now().strftime('%d.%m')}):\n\n"
+    text = f" Записи на {datetime.now().strftime('%d.%m')}:\n\n"
     for b in bookings:
         master_name = MASTERS.get(b[3], {}).get("name", b[3])
         service_name = SERVICES.get(b[4], {}).get("name", b[4])
-        text += f"{b[6]} | {b[7]} | {master_name} | {service_name} | {b[8]}\n"
+        text += f"⏰ {b[6]} | {master_name} | {service_name} | {b[7]} | {b[8]}\n"
     await message.answer(text)
 
-@dp.message(F.text == "Записаться")
+@dp.message(F.text == " Записаться")
 async def start_booking(message: types.Message, state: FSMContext):
     await state.set_state(BookingStates.choosing_master)
     await message.answer("Выбери мастера:", reply_markup=master_keyboard())
 
-@dp.message(F.text == "Информация")
+@dp.message(F.text == "ℹ Информация")
 async def show_info(message: types.Message):
     await message.answer(
-        "Барбершоп «Топор»\n\n"
+        "💈 Барбершоп «Топор»\n\n"
         "Наши мастера:\n"
-        "Кирилл\n"
-        "Отабек\n\n"
+        "💈 Кирилл\n"
+        "✂ Отабек\n\n"
         "Услуги:\n"
-        f"- Стрижка - {SERVICES['strizhka']['price']}₽\n"
-        f"- Борода - {SERVICES['boroda']['price']}₽\n"
-        f"- Стрижка + Борода - {SERVICES['strizhka_boroda']['price']}₽\n"
-        f"- Бритьё - {SERVICES['britye']['price']}₽\n"
-        f"- Детская стрижка - {SERVICES['det-skaya']['price']}₽\n\n"
-        "Время работы: 10:00 - 20:00\n"
-        "Связь: 89177997440"
+        f"• Стрижка - {SERVICES['strizhka']['price']}₽\n"
+        f"• Борода - {SERVICES['boroda']['price']}₽\n"
+        f"• Стрижка + Борода - {SERVICES['strizhka_boroda']['price']}₽\n"
+        f"• Бритьё - {SERVICES['britye']['price']}₽\n"
+        f"• Детская стрижка - {SERVICES['det_skaya']['price']}₽\n\n"
+        "🕐 Время работы: 10:00 - 20:00\n"
+        " Связь: 89177997440"
     )
 
 @dp.callback_query(F.data.startswith("master_"))
@@ -222,7 +223,8 @@ async def choose_date(callback: types.CallbackQuery, state: FSMContext):
     date_str = callback.data.replace("date_", "")
     booking_data["date"] = date_str
     await state.set_state(BookingStates.choosing_time)
-    await callback.message.edit_text("Выбери время:", reply_markup=time_keyboard(booking_data["master"], date_str))
+    master = booking_data["master"]
+    await callback.message.edit_text("Выбери время:", reply_markup=time_keyboard(master, date_str))
     await callback.answer()
 
 @dp.callback_query(F.data.startswith("time_"))
@@ -230,39 +232,33 @@ async def choose_time(callback: types.CallbackQuery, state: FSMContext):
     time_str = callback.data.replace("time_", "")
     booking_data["time"] = time_str
     await state.set_state(BookingStates.entering_name)
-    master_name = MASTERS.get(booking_data["master"], {}).get("name", "")
-    service_name = SERVICES.get(booking_data["service"], {}).get("name", "")
-    await callback.message.edit_text(
-        f"Мастер: {master_name}\n"
-        f"Услуга: {service_name}\n"
-        f"Дата: {booking_data['date']}\n"
-        f"Время: {time_str}\n\n"
-        f"Введи своё имя:"
-    )
+    await callback.message.edit_text("Введи своё имя:")
     await callback.answer()
 
 @dp.message(BookingStates.entering_name)
 async def enter_name(message: types.Message, state: FSMContext):
     booking_data["name"] = message.text
     await state.set_state(BookingStates.entering_phone)
-    await message.answer("Введи номер телефона:")
+    await message.answer("Введи номер телефона (например: 89123456789):")
 
 @dp.message(BookingStates.entering_phone)
 async def enter_phone(message: types.Message, state: FSMContext):
     booking_data["phone"] = message.text
-    await state.set_state(BookingStates.confirming)
-    master_name = MASTERS.get(booking_data["master"], {}).get("name", "")
-    service_name = SERVICES.get(booking_data["service"], {}).get("name", "")
-    await message.answer(
-        f"Подтверди запись:\n\n"
+    master_name = MASTERS.get(booking_data["master"], {}).get("name", "?")
+    service_name = SERVICES.get(booking_data["service"], {}).get("name", "?")
+    d = datetime.strptime(booking_data["date"], "%Y-%m-%d")
+    days_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+    date_display = f"{d.strftime('%d.%m')} ({days_ru[d.weekday()]})"
+    text = (
+        f" Подтверди запись:\n\n"
         f"Мастер: {master_name}\n"
         f"Услуга: {service_name}\n"
-        f"Дата: {booking_data['date']}\n"
+        f"Дата: {date_display}\n"
         f"Время: {booking_data['time']}\n"
         f"Имя: {booking_data['name']}\n"
-        f"Телефон: {booking_data['phone']}",
-        reply_markup=confirm_keyboard()
+        f"Телефон: {booking_data['phone']}"
     )
+    await message.answer(text, reply_markup=confirm_keyboard())
 
 @dp.callback_query(F.data == "confirm_yes")
 async def confirm_booking(callback: types.CallbackQuery, state: FSMContext):
@@ -274,49 +270,49 @@ async def confirm_booking(callback: types.CallbackQuery, state: FSMContext):
         booking_data["date"], booking_data["time"],
         booking_data["name"], booking_data["phone"]
     )
-    master_name = MASTERS.get(booking_data["master"], {}).get("name", "")
-    service_name = SERVICES.get(booking_data["service"], {}).get("name", "")
+    master_name = MASTERS.get(booking_data["master"], {}).get("name", "?")
+    service_name = SERVICES.get(booking_data["service"], {}).get("name", "?")
+    d = datetime.strptime(booking_data["date"], "%Y-%m-%d")
+    days_ru = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+    date_display = f"{d.strftime('%d.%m')} ({days_ru[d.weekday()]})"
     await callback.message.edit_text(
-        f"Запись подтверждена!\n\n"
+        f" Запись подтверждена!\n\n"
         f"Мастер: {master_name}\n"
         f"Услуга: {service_name}\n"
-        f"Дата: {booking_data['date']}\n"
+        f"Дата: {date_display}\n"
         f"Время: {booking_data['time']}\n\n"
-        f"Ждём тебя в барбершопе «Топор»!"
+        f"Ждём тебя в баре! 💈"
     )
     # Уведомление админу
     try:
-        await bot.send_message(
-            ADMIN_ID,
-            f"Новая запись!\n\n"
+        admin_text = (
+            f"🔔 Новая запись!\n\n"
             f"Клиент: {booking_data['name']}\n"
             f"Телефон: {booking_data['phone']}\n"
             f"Услуга: {service_name}\n"
             f"Мастер: {master_name}\n"
-            f"Дата: {booking_data['date']}\n"
+            f"Дата: {date_display}\n"
             f"Время: {booking_data['time']}"
         )
+        await bot.send_message(ADMIN_ID, admin_text)
     except Exception as e:
         logging.error(f"Не удалось отправить уведомление админу: {e}")
-    booking_data.clear()
     await state.clear()
     await callback.answer()
 
 @dp.callback_query(F.data == "confirm_no")
 async def cancel_booking(callback: types.CallbackQuery, state: FSMContext):
-    booking_data.clear()
+    await callback.message.edit_text("❌ Запись отменена.")
     await state.clear()
-    await callback.message.edit_text("Запись отменена.")
     await callback.answer()
 
 @dp.callback_query(F.data == "no_slots")
 async def no_slots(callback: types.CallbackQuery, state: FSMContext):
-    await callback.message.edit_text("На это время нет свободных мест. Выбери другое время или дату.")
+    await callback.message.edit_text("😔 На это время нет свободных мест. Выбери другое время.")
     await callback.answer()
 
 async def main():
     init_db()
-    await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
