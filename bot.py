@@ -1,58 +1,100 @@
-import logging
 import os
-from telegram import Update, ReplyKeyboardMarkup, ReplyKeyboardRemove
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+import logging
 
-TOKEN = os.environ.get("BOT_TOKEN")
+from telegram import ReplyKeyboardMarkup, Update
+from telegram.ext import Application, CommandHandler, MessageHandler, ContextTypes, filters
 
 logging.basicConfig(
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    level=logging.INFO
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+logger = logging.getLogger(__name__)
+
+TOKEN = os.environ.get("BOT_TOKEN")
+if not TOKEN:
+    raise RuntimeError("Не задана переменная окружения BOT_TOKEN")
+
+KEYBOARD = [
+    ["Стрижка", "Бритьё"],
+    ["Борода", "Услуги и цены"],
+    ["Контакты"],
+]
+REPLY_MARKUP = ReplyKeyboardMarkup(KEYBOARD, resize_keyboard=True)
+
+PRICES = (
+    "Услуги и цены:\n"
+    "- Мужская стрижка - 1200 руб.\n"
+    "- Стрижка машинкой - 800 руб.\n"
+    "- Бритьё головы - 900 руб.\n"
+    "- Оформление бороды - 700 руб.\n"
+    "- Комплекс (стрижка + борода) - 1700 руб."
 )
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = [["Стрижка", "Бритьё", "Борода"], ["Услуги и цены", "Контакты"]]
+CONTACTS = (
+    "Контакты барбершопа Топор:\n"
+    "- Адрес: ул. Ленина, 10\n"
+    "- Телефон: +7 (900) 000-00-00\n"
+    "- Часы работы: ежедневно с 10:00 до 21:00"
+)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "Добро пожаловать в барбершоп «Топор»!\n\nЧем могу помочь?",
-        reply_markup=ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+        "Здравствуйте! Это барбершоп Топор.\n"
+        "Выберите, что вас интересует:",
+        reply_markup=REPLY_MARKUP,
     )
 
-async def sign(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "Запись на стрижку\n\nВведите ваше имя:",
-        reply_markup=ReplyKeyboardRemove()
+        "Доступные команды:\n"
+        "/start - главное меню\n"
+        "/help - помощь"
     )
 
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = update.message.text.lower()
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    text = (update.message.text or "").strip().lower()
+
     if text == "стрижка":
-        await update.message.reply_text("Мужская стрижка - 1500 руб.\nВремя: 30-40 минут")
-    elif text == "бритьё":
-        await update.message.reply_text("Бритьё - 800 руб.\nВремя: 20 минут")
+        await update.message.reply_text(
+            "Записали интерес к стрижке.\n"
+            "Напишите удобный день и время, мы подтвердим запись."
+        )
+    elif text == "бритьё" or text == "бритье":
+        await update.message.reply_text(
+            "Записали интерес к бритью.\n"
+            "Напишите удобный день и время, мы подтвердим запись."
+        )
     elif text == "борода":
-        await update.message.reply_text("Борода - 1000 руб.\nВремя: 30 минут")
+        await update.message.reply_text(
+            "Оформление бороды - 700 руб.\n"
+            "Напишите удобный день и время, мы подтвердим запись."
+        )
     elif text == "услуги и цены":
-        await update.message.reply_text(
-            "Наши услуги:\n\nСтрижка - 1500 руб.\nБритьё - 800 руб.\n"
-            "Борода - 1000 руб.\nСтрижка + борода - 2000 руб."
-        )
+        await update.message.reply_text(PRICES)
     elif text == "контакты":
-        await update.message.reply_text(
-            "Адрес: г. Екатеринбург, ул. Ленина, д. 10\n"
-            "Тел: +7 (XXX) XXX-XX-XX\nПн-Вс: 10:00-21:00"
-        )
+        await update.message.reply_text(CONTACTS)
     else:
-        await update.message.reply_text("Не понял. Напишите /start")
+        await update.message.reply_text(
+            "Пожалуйста, выберите пункт из меню ниже.",
+            reply_markup=REPLY_MARKUP,
+        )
 
-def main():
-    if not TOKEN:
-        raise RuntimeError("Не задана переменная окружения BOT_TOKEN")
+
+def main() -> None:
     app = Application.builder().token(TOKEN).build()
+
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("sign", sign))
+    app.add_handler(CommandHandler("help", help_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    logging.info("Бот запущен, начинаю polling")
+
+    logger.info("Бот запущен, начинаю polling")
     app.run_polling()
+
 
 if __name__ == "__main__":
     main()
